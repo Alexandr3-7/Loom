@@ -23,12 +23,22 @@ jobs:
           swift --version
           xcodebuild -version
           git rev-parse HEAD
-      - name: Build target and run focused native tests
+      - name: Run all six IME checker regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/ime-python.log"
+          python3 -m unittest discover -s Devkit/desktop/Tests/ime -p 'test_*.py' -v 2>&1 | tee "$log"
+          grep -Eq '^Ran 6 tests in ' "$log"
+          grep -Eq '^OK$' "$log"
+      - name: Build and run four AppKit and three portable attributed-text tests
         shell: bash
         run: |
           set -euo pipefail
           flags=(-Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types)
           swift build --target LoomUI "${flags[@]}"
-          swift test "${flags[@]}" --filter 'HostTextSpanTests|AttributedTextPresentationTests'
-      - name: Verify IME regression
-        run: python3 Devkit/desktop/Tests/ime/test_caret.py
+          log="$RUNNER_TEMP/ime-swift.log"
+          swift test "${flags[@]}" --filter 'HostTextSpanTests|AttributedTextPresentationTests' 2>&1 | tee "$log"
+          grep -F "Test Suite 'HostTextSpanTests' passed" "$log"
+          grep -F "Test Suite 'AttributedTextPresentationTests' passed" "$log"
+          grep -Eq 'Executed 7 tests, with 0 failures' "$log"
