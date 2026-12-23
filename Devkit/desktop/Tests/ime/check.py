@@ -272,6 +272,12 @@ def caret(trace, image, scale, step=None):
         elif match := WINDOWS.search(line):
             left, top, right, bottom = (float(v) / scale for v in match.groups())
             native = (left, top, right - left, bottom - top)
+    if step is not None and name != step:
+        print(f"{trace}: no step named {step!r}", file=sys.stderr)
+        return True
+    if field is None:
+        print(f"{trace}: no field caret at step {name!r}", file=sys.stderr)
+        return True
     x, y, w, h = native or field
     left, top, right, bottom = painted(image, scale, field)
     errors = [abs(x - left), abs(y - top), abs(y + h - bottom)]
