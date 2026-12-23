@@ -1,0 +1,34 @@
+name: Jarvis Arena macOS verification
+on:
+  push:
+    branches: ['jarvis-qa/arena-native-20261223']
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native macOS Swift and Arena
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: Verify toolchain and revision
+        run: |
+          swift --version
+          xcodebuild -version
+          git rev-parse HEAD
+      - name: Build target and run focused native tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=(-Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types)
+          swift build --target LoomCore "${flags[@]}"
+          swift test "${flags[@]}" --filter 'TextMeasureNativeParityTests|MeasuredGlyphRunTests|TextMeasureTests|TextMeasureDocumentTests|TextOutlineTests|TextFlowTests|SpanTextMeasureTests|StyledTextMeasureTests'
+      - name: Verify Arena regression
+        run: python3 tools/arena/test_arena.py
