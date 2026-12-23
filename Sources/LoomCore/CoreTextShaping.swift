@@ -219,22 +219,18 @@ extension CTLine {
         }
     }
 
+    var imageBounds: CGRect { CTLineGetImageBounds(self, nil) }
+    var glyphPathBounds: CGRect { CTLineGetBoundsWithOptions(self, .useGlyphPathBounds) }
+
     package var typographicBounds: CGRect { CTLineGetBoundsWithOptions(self, []) }
 
     package func clusters(in text: NSString) -> [LoomLineCluster] {
         var result: [LoomLineCluster] = []
         for run in runs {
-            let count = CTRunGetGlyphCount(run)
-            guard count > 0 else { continue }
-            let glyphs = CFRange(location: 0, length: 0)
-            var indices = [CFIndex](repeating: 0, count: count)
-            var positions = [CGPoint](repeating: .zero, count: count)
-            var advances = [CGSize](repeating: .zero, count: count)
-            CTRunGetStringIndices(run, glyphs, &indices)
-            CTRunGetPositions(run, glyphs, &positions)
-            CTRunGetAdvances(run, glyphs, &advances)
-            for cluster in LoomGlyphGroups(indices, in: text) {
-                result.append(LoomLineCluster(location: cluster.location, extent: LoomLineExtent(of: cluster.glyphs, positions: positions, advances: advances)))
+            guard run.glyphCount > 0 else { continue }
+            let geometry = run.measuredGeometry
+            for cluster in LoomGlyphGroups(geometry.indices, in: text) {
+                result.append(LoomLineCluster(location: cluster.location, extent: geometry.extent(of: cluster.glyphs)))
             }
         }
         return result
@@ -257,6 +253,8 @@ extension CTLine {
 
 extension CTFont {
     package var hasColorGlyphs: Bool { CTFontGetSymbolicTraits(self).contains(.traitColorGlyphs) }
+
+    func outline(of glyph: CGGlyph) -> CGPath? { CTFontCreatePathForGlyph(self, glyph, nil) }
 
     package func bounds(of glyph: CGGlyph) -> CGRect {
         var glyph = glyph
@@ -304,17 +302,34 @@ extension CTRun: LoomGlyphRun {
         return abs(advances.reduce(0) { $0 + $1.height }) > 0.001
     }
 
-    package var glyphs: [LoomRunGlyph] {
-        let count = CTRunGetGlyphCount(self)
-        guard count > 0 else { return [] }
-        let all = CFRange(location: 0, length: 0)
-        var indices = [CFIndex](repeating: 0, count: count)
+    var characterEnd: Int {
+        let range = CTRunGetStringRange(self)
+        return range.location + range.length
+    }
+
+    var measuredFont: (name: String, size: CGFloat)? {
+        font.map { (CTFontCopyPostScriptName($0) as String, CTFontGetSize($0)) }
+    }
+
+    var measuredGeometry: LoomMeasuredGlyphRun {
+        let count = glyphCount
+        var indices = [Int](repeating: 0, count: count)
         var positions = [CGPoint](repeating: .zero, count: count)
         var advances = [CGSize](repeating: .zero, count: count)
-        CTRunGetStringIndices(self, all, &indices)
-        CTRunGetPositions(self, all, &positions)
-        CTRunGetAdvances(self, all, &advances)
-        return (0 ..< count).map { LoomRunGlyph(index: indices[$0], x: positions[$0].x, advance: advances[$0].width) }
+        if count > 0 {
+            let all = CFRange(location: 0, length: 0)
+            CTRunGetStringIndices(self, all, &indices)
+            CTRunGetPositions(self, all, &positions)
+            CTRunGetAdvances(self, all, &advances)
+        }
+        return LoomMeasuredGlyphRun(indices: indices, positions: positions, advances: advances)
+    }
+
+    package var glyphs: [LoomRunGlyph] {
+        let geometry = measuredGeometry
+        return geometry.indices.indices.map {
+            LoomRunGlyph(index: geometry.indices[$0], x: geometry.positions[$0].x, advance: geometry.advances[$0].width)
+        }
     }
 
     package func draw(in context: CGContext, at baseline: CGPoint, glyphs: Range<Int>? = nil) {
