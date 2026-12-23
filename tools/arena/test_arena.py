@@ -67,6 +67,32 @@ class Judging(unittest.TestCase):
         two["fling"]["tracks"]["instructions"] = arena.track([110, 110.1, 109.9])
         self.assertFalse(arena.compare(report(10), report(9), ({"grid": one["fling"]}, {"grid": two["fling"]}))["passed"])
 
+    def test_a_missing_track_blocks_a_different_win(self):
+        base, head = report(10), report(9)
+        base["benches"]["fling"]["tracks"]["memory"] = arena.track([100])
+        result = arena.compare(base, head)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["points"], 0)
+        self.assertEqual(result["gates"], ["fling is missing the memory track after the change"])
+        del base["benches"]["fling"]["tracks"]["memory"]
+        self.assertTrue(arena.compare(base, head)["passed"])
+
+    def test_only_missing_instructions_gate_another_bench(self):
+        one, two = report(10)["benches"]["fling"], report(10)["benches"]["fling"]
+        others = ({"grid": one}, {"grid": two})
+        del two["tracks"]["time"]
+        self.assertTrue(arena.compare(report(10), report(9), others)["passed"])
+        del two["tracks"]["instructions"]
+        result = arena.compare(report(10), report(9), others)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["gates"], ["grid is missing the instructions track after the change"])
+
+    def test_busy_timed_tracks_are_not_required_for_an_instruction_win(self):
+        base, head = report(10), report(10, busy=True)
+        del head["benches"]["fling"]["tracks"]["time"]
+        head["benches"]["fling"]["tracks"]["instructions"] = arena.track([90])
+        self.assertTrue(arena.compare(base, head)["passed"])
+
     def test_pictures_heap_failures_and_edited_benches_block_the_win(self):
         changed = {"compared": 1, "unsteady": 0, "changed": ["fling/1-day.png"], "missing": []}
         self.assertFalse(arena.compare(report(10), report(9), pictures=changed)["passed"])

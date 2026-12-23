@@ -455,13 +455,19 @@ def compare(base, head, others=None, pictures=None, records=None, edited=(), rep
                 if part not in one["failed"]:
                     gates.append(f"{part} fails: {reason[:160]}")
             for track, data in one["tracks"].items():
-                if track in two["tracks"] and (not scope or track == "instructions"):
-                    row = {"bench": name, "other": bool(scope), **compare_track(track, data, two["tracks"][track])}
-                    if track in TIMED and (one.get("busy") or two.get("busy")):
-                        row["result"] = "busy"
-                    if repeat and row["result"] == "win" and track in SIDE_BY_SIDE and name in repeat[0]:
-                        row = confirmed(row, repeat[0][name], repeat[1][name])
-                    rows.append(row)
+                if scope and track != "instructions":
+                    continue
+                busy = track in TIMED and (one.get("busy") or two.get("busy"))
+                if track not in two["tracks"]:
+                    if not busy:
+                        gates.append(f"{name} is missing the {track} track after the change")
+                    continue
+                row = {"bench": name, "other": bool(scope), **compare_track(track, data, two["tracks"][track])}
+                if busy:
+                    row["result"] = "busy"
+                if repeat and row["result"] == "win" and track in SIDE_BY_SIDE and name in repeat[0]:
+                    row = confirmed(row, repeat[0][name], repeat[1][name])
+                rows.append(row)
             if scope:
                 continue
             if two.get("heap", 0) > one.get("heap", 0) * (1 + HEAP_SLACK[0]) + HEAP_SLACK[1]:

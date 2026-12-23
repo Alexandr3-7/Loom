@@ -1,4 +1,4 @@
-name: Jarvis IME macOS verification
+name: Jarvis combined Loom macOS verification
 on:
   push:
     branches: ['jarvis-qa/ime-native-20261223']
@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   native:
-    name: Native macOS Swift and IME
-    runs-on: macos-15
+    name: Native macOS Intel Swift, IME and Arena
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +20,7 @@ jobs:
           swift-version: '6.2.3'
       - name: Verify toolchain and revision
         run: |
+          uname -m
           swift --version
           xcodebuild -version
           git rev-parse HEAD
@@ -30,6 +31,14 @@ jobs:
           log="$RUNNER_TEMP/ime-python.log"
           python3 -m unittest discover -s Devkit/desktop/Tests/ime -p 'test_*.py' -v 2>&1 | tee "$log"
           grep -Eq '^Ran 6 tests in ' "$log"
+          grep -Eq '^OK$' "$log"
+      - name: Run all 41 Arena regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/arena-python.log"
+          python3 tools/arena/test_arena.py -v 2>&1 | tee "$log"
+          grep -Eq '^Ran 41 tests in ' "$log"
           grep -Eq '^OK$' "$log"
       - name: Build and run four AppKit and three portable attributed-text tests
         shell: bash
